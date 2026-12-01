@@ -1,5 +1,5 @@
 """HTTP surface: ``POST /webhook`` for Chatwoot, ``GET /healthz`` for the container probe, and,
-when ``CONNECT_ADMIN_MPASS_IDS`` is set, the ``/connect`` key page.
+when ``CHATWOOT_ADMIN_API_TOKEN`` or ``CONNECT_ADMIN_MPASS_IDS`` is set, the ``/connect`` key page.
 
 The webhook only verifies, dedupes, records and schedules, then answers: Chatwoot
 gives a bot webhook five seconds, so the LLM never runs in the request path.
@@ -21,6 +21,7 @@ from redis.asyncio import Redis
 
 from chatwoot_autoreply_bot.bodies import BodyTooLarge, read_limited_body
 from chatwoot_autoreply_bot.chatwoot import ChatwootClient
+from chatwoot_autoreply_bot.chatwoot_roles import ChatwootAdminApi, ChatwootAdminClient, RoleDirectory
 from chatwoot_autoreply_bot.config import Settings
 from chatwoot_autoreply_bot.connect import ConnectDeps, CredentialCheck, connect_router
 from chatwoot_autoreply_bot.events import (
@@ -154,7 +155,10 @@ def create_app(
     services_factory: Callable[[Settings], Services] = build_services,
     clock: Clock = time.time,
     credential_check: CredentialCheck | None = None,
+    chatwoot_admin: ChatwootAdminApi | None = None,
 ) -> FastAPI:
+    admin_api = chatwoot_admin or chatwoot_admin_api(settings)
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         services = services_factory(settings)
@@ -164,10 +168,12 @@ def create_app(
             yield
         finally:
             await services.aclose()
+            if admin_api is not None:
+                await admin_api.aclose()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     if settings.connect_enabled:
-        app.include_router(connect_router(_connect_deps(settings, clock, credential_check)))
+        app.include_router(connect_router(_connect_deps(settings, clock, credential_check, admin_api)))
 
     @app.get("/healthz")
     async def healthz(request: Request) -> JSONResponse:
@@ -203,8 +209,20 @@ def create_app(
     return app
 
 
-def _connect_deps(settings: Settings, clock: Clock, credential_check: CredentialCheck | None) -> ConnectDeps:
+def chatwoot_admin_api(settings: Settings) -> ChatwootAdminApi | None:
+    if not settings.chatwoot_admin_api_token:
+        return None
+    return ChatwootAdminClient.build(settings.chatwoot_internal_url, settings.chatwoot_admin_api_token)
+
+
+def _connect_deps(
+    settings: Settings,
+    clock: Clock,
+    credential_check: CredentialCheck | None,
+    admin_api: ChatwootAdminApi | None,
+) -> ConnectDeps:
     limits = key_check_limits(settings)
+    roles = None if admin_api is None else RoleDirectory.build(admin_api, settings.default_email_domain)
 
     async def check(credentials: LlmCredentials) -> str | None:
         return await check_credentials(credentials, limits)
@@ -218,6 +236,7 @@ def _connect_deps(settings: Settings, clock: Clock, credential_check: Credential
         check_credentials=credential_check or check,
         keystore_of=lambda request: request.app.state.services.keystore,
         clock=clock,
+        roles=roles,
     )
 
 

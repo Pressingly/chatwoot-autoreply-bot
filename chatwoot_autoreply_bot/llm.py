@@ -73,7 +73,7 @@ class LlmLimits:
 
 
 def build_messages(system_prompt: str, transcript: Sequence[TranscriptEntry]) -> list[dict[str, str]]:
-    system = {"role": "system", "content": f"{system_prompt}\n\n{HANDOFF_INSTRUCTION}"}
+    system = {"role": "system", "content": system_prompt}
     return [system, *({"role": entry.role, "content": entry.content} for entry in transcript)]
 
 

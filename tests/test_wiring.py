@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from chatwoot_autoreply_bot import __main__ as entry
-from chatwoot_autoreply_bot.app import build_services
+from chatwoot_autoreply_bot.app import build_services, chatwoot_admin_api
+from chatwoot_autoreply_bot.chatwoot_roles import ChatwootAdminClient
 from chatwoot_autoreply_bot.config import Settings
 from chatwoot_autoreply_bot.keystore import InboxKeyStore
 from chatwoot_autoreply_bot.scheduler import ReplyScheduler
@@ -87,3 +90,14 @@ async def test_build_services_passes_the_configured_time_limits() -> None:
     assert responder._chatwoot._call_timeout_seconds == 4
     assert services.store._limits.lock_ttl_seconds == settings.lock_ttl_seconds
     await services.aclose()
+
+
+async def test_admin_token_builds_a_no_redirect_chatwoot_admin_client() -> None:
+    settings = Settings.from_env({**REQUIRED_ENV, "CHATWOOT_INTERNAL_URL": "http://chatwoot:3000/"})
+    assert chatwoot_admin_api(settings) is None
+    with_token = replace(settings, chatwoot_admin_api_token="svc-token-0123456789")
+    client = chatwoot_admin_api(with_token)
+    assert isinstance(client, ChatwootAdminClient)
+    assert str(client._http.base_url) == "http://chatwoot:3000"
+    assert client._http.follow_redirects is False
+    await client.aclose()

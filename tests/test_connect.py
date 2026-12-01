@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import base64
+import hashlib
 import logging
 import re
 from collections.abc import AsyncIterator
 from dataclasses import replace
+from html import escape
 
 import httpx
 import pytest
@@ -13,6 +16,7 @@ from chatwoot_autoreply_bot import app as app_module
 from chatwoot_autoreply_bot.app import Services, create_app
 from chatwoot_autoreply_bot.config import Settings
 from chatwoot_autoreply_bot.connect import CSRF_COOKIE, SECURITY_HEADERS
+from chatwoot_autoreply_bot.connect_page import ACCOUNT_PENDING, NAME_PENDING, NO_INBOXES
 from chatwoot_autoreply_bot.events import InboxRef
 from chatwoot_autoreply_bot.keystore import KEYS_HASH, InboxKeyStore, KeyCipher
 from chatwoot_autoreply_bot.llm import LlmCredentials
@@ -180,6 +184,50 @@ async def test_page_sets_a_host_prefixed_strict_csrf_cookie_and_security_headers
     assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
 
 
+def _served_style_source(response: httpx.Response) -> str:
+    styles = re.findall(r"<style>(.*?)</style>", response.text, flags=re.DOTALL)
+    assert len(styles) == 1
+    digest = base64.b64encode(hashlib.sha256(styles[0].encode()).digest()).decode()
+    return f"'sha256-{digest}'"
+
+
+async def test_page_stylesheet_is_allowed_only_by_its_hash(page: Page) -> None:
+    response = await page.get()
+    policy = response.headers["content-security-policy"]
+    assert f"style-src {_served_style_source(response)};" in policy
+    assert "unsafe-inline" not in policy
+    assert "default-src 'none'; " in policy
+    assert " style=" not in response.text
+    assert "<script" not in response.text
+
+
+async def test_refusal_page_stylesheet_matches_its_policy(page: Page) -> None:
+    response = await page.get(identity="5678")
+    assert response.status_code == 403
+    assert f"style-src {_served_style_source(response)};" in response.headers["content-security-policy"]
+
+
+async def test_page_without_inboxes_shows_an_empty_state(page: Page) -> None:
+    response = await page.get()
+    assert escape(NO_INBOXES) in response.text
+    assert "<table>" not in response.text
+
+
+async def test_inbox_without_a_name_or_account_shows_hints(page: Page) -> None:
+    await page.keystore.remember_inbox(InboxRef(5, None, ""))
+    response = await page.get()
+    assert f'<td class="muted">{escape(NAME_PENDING)}</td>' in response.text
+    assert f'<td class="muted">{escape(ACCOUNT_PENDING)}</td>' in response.text
+
+
+async def test_connected_inbox_never_seen_shows_hints(page: Page) -> None:
+    assert (await page.post()).status_code == 303
+    response = await page.get()
+    assert "<td>3</td>" in response.text
+    assert f'<td class="muted">{escape(NAME_PENDING)}</td>' in response.text
+    assert "Remove key" in response.text
+
+
 async def test_csrf_token_is_stable_across_page_loads(page: Page) -> None:
     assert await page.token() == await page.token()
 
@@ -197,7 +245,10 @@ async def test_save_validates_encrypts_and_redirects(page: Page, valkey: FakeAsy
     assert page.check.checked == [LlmCredentials("https://api.openai.com/v1", "gpt-test", API_KEY)]
     assert await page.keystore.credentials(3) == page.check.checked[0]
     assert API_KEY.encode() not in (await valkey.hget(KEYS_HASH, "3") or b"")
-    assert "llm key saved mpass_id=1234 inbox=3 host=api.openai.com model=gpt-test" in caplog.text
+    assert (
+        "llm key saved mpass_id=1234 via=allowlist account=unknown inbox=3 host=api.openai.com model=gpt-test"
+        in caplog.text
+    )
     assert API_KEY not in caplog.text
 
 
@@ -287,7 +338,7 @@ async def test_rejected_key_is_422_with_the_checker_message(page: Page) -> None:
 
 
 async def test_oversized_form_is_413(page: Page) -> None:
-    response = await page.post(fields={**VALID_FORM, "model": "m" * 20_000})
+    response = await page.post(fields={**VALID_FORM, "model": "m" * 40_000})
     assert response.status_code == 413
 
 
@@ -311,7 +362,10 @@ async def test_delete_removes_the_key_and_logs_it(page: Page, caplog: pytest.Log
     response = await page.post("/connect/3/delete", fields={})
     assert response.status_code == 303
     assert await page.keystore.credentials(3) is None
-    assert "llm key deleted mpass_id=1234 inbox=3 host=api.openai.com model=gpt-test" in caplog.text
+    assert (
+        "llm key deleted mpass_id=1234 via=allowlist account=unknown inbox=3 host=api.openai.com model=gpt-test"
+        in caplog.text
+    )
 
 
 async def test_delete_of_an_unknown_inbox_is_harmless(page: Page) -> None:
@@ -423,7 +477,7 @@ async def test_capture_on_admin_matches_by_mpass_id_and_is_audited_by_it(
     response = await page.post(identity=REAL_EMAIL, token=token, extra_headers=_capture_on(ADMIN))
     assert response.status_code == 303
     assert (await page.keystore.connections())[0].set_by == ADMIN
-    assert f"mpass_id={ADMIN} inbox=3" in caplog.text
+    assert f"mpass_id={ADMIN} via=allowlist account=unknown inbox=3" in caplog.text
     assert REAL_EMAIL not in caplog.text
 
 

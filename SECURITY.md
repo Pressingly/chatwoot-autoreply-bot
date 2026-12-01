@@ -31,6 +31,9 @@ reasonable time to release a fix before disclosing publicly.
   unsigned request.
 - **The bot token acts for the Agent Bot**: it can read and update conversations and post messages in the inboxes
   the bot is connected to. Treat it like an agent's token.
+- **The admin token (`CHATWOOT_ADMIN_API_TOKEN`) belongs to a Chatwoot administrator.** The bot only reads the
+  service user's profile, agent lists and single inboxes with it, but the token itself can do anything an
+  administrator can. Give it a dedicated user, keep it out of logs and shells, and rotate it if it leaks.
 - **Keep Valkey private.** Anyone who can write to the bot's Valkey database can change what the bot remembers
   and when it replies.
 

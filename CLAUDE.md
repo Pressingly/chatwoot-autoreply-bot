@@ -18,9 +18,12 @@ pending conversations through an OpenAI-compatible LLM and hands off to humans b
 - `responder.py`: one reply turn; customer messages past the answered marker are unanswered.
 - `chatwoot.py`: the Chatwoot REST calls. `llm.py`: the LLM call, sentinel and key probe.
 - `llm_router.py`: per-conversation LLM choice (inbox key, then env key) with a per-inbox client cache.
-- `connect.py`, `connect_form.py`, `connect_page.py`: the `/connect` key page (routes, form validation, HTML).
-  `identity.py`: mPass header normalisation and the admin allowlist. `keystore.py`: Fernet-encrypted per-inbox
-  keys in `KEYSTORE_VALKEY_URL`. `inbox_recorder.py`: inboxes seen in webhooks, for the page's list.
+- `prompts.py`: the system prompt (base, then the scope guard and the handoff rule, always).
+- `connect.py`, `connect_form.py`, `connect_page.py`: the `/connect` key and business-description page (routes,
+  form validation, HTML). `identity.py`: mPass header normalisation and the admin allowlist.
+  `chatwoot_roles.py`: Chatwoot administrator lookups with the service user's token, cached and fail-closed.
+  `keystore.py`: Fernet-encrypted per-inbox keys and business descriptions in `KEYSTORE_VALKEY_URL`.
+  `inbox_recorder.py`: inboxes seen in webhooks, for the page's list.
 - Never log or render an LLM key, an email address or a provider error body.
 
 ## Commands
