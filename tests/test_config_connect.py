@@ -176,3 +176,50 @@ def test_trust_preferred_username_treats_other_words_as_off(raw: str) -> None:
 def test_odd_trust_flag_does_not_stop_a_bot_without_the_page() -> None:
     settings = Settings.from_env({**REQUIRED_ENV, "CONNECT_TRUST_PREFERRED_USERNAME": "off"})
     assert not settings.connect_trust_preferred_username
+
+
+ROLE_ENV = {**{k: v for k, v in CONNECT_ENV.items() if k != "CONNECT_ADMIN_MPASS_IDS"}}
+ADMIN_TOKEN = "svc-admin-token-abcdef0123456789"
+
+
+def test_admin_token_alone_turns_on_the_page_and_counts_as_an_llm_source() -> None:
+    settings = Settings.from_env({**BASE_ENV, **ROLE_ENV, "CHATWOOT_ADMIN_API_TOKEN": f" {ADMIN_TOKEN} "})
+    assert settings.connect_enabled and settings.role_access_enabled
+    assert settings.connect_admin_ids == ()
+    assert settings.chatwoot_admin_api_token == ADMIN_TOKEN
+    assert settings.connect_url == "https://chatwoot-autoreply.example.com/connect"
+
+
+def test_admin_token_is_not_in_the_repr() -> None:
+    settings = Settings.from_env({**BASE_ENV, **ROLE_ENV, "CHATWOOT_ADMIN_API_TOKEN": ADMIN_TOKEN})
+    assert ADMIN_TOKEN not in repr(settings)
+
+
+@pytest.mark.parametrize(
+    "missing", ["KEY_ENCRYPTION_KEY", "KEYSTORE_VALKEY_URL", "PUBLIC_BASE_URL", "CONNECT_EDGE_SECRET"]
+)
+def test_admin_token_without_the_page_dependencies_refuses_to_start(missing: str) -> None:
+    env = {**BASE_ENV, **ROLE_ENV, "CHATWOOT_ADMIN_API_TOKEN": ADMIN_TOKEN, missing: ""}
+    with pytest.raises(ConfigError, match=f"CHATWOOT_ADMIN_API_TOKEN or CONNECT_ADMIN_MPASS_IDS.*{missing}"):
+        Settings.from_env(env)
+
+
+def test_admin_token_and_allowlist_together() -> None:
+    settings = Settings.from_env({**BASE_ENV, **CONNECT_ENV, "CHATWOOT_ADMIN_API_TOKEN": ADMIN_TOKEN})
+    assert settings.role_access_enabled and settings.connect_admin_ids == ("1234", "admin@corp.example")
+
+
+def test_neither_switch_and_no_env_llm_names_both_switches() -> None:
+    with pytest.raises(ConfigError, match="CHATWOOT_ADMIN_API_TOKEN or CONNECT_ADMIN_MPASS_IDS"):
+        Settings.from_env({**BASE_ENV, **ROLE_ENV})
+
+
+def test_blank_admin_token_is_off() -> None:
+    settings = Settings.from_env({**REQUIRED_ENV, "CHATWOOT_ADMIN_API_TOKEN": "  "})
+    assert not settings.connect_enabled and settings.chatwoot_admin_api_token is None
+
+
+def test_role_access_without_the_email_domain_refuses_to_start() -> None:
+    env = {**REQUIRED_ENV, **CONNECT_ENV, "CHATWOOT_ADMIN_API_TOKEN": "t" * 24, "DEFAULT_EMAIL_DOMAIN": ""}
+    with pytest.raises(ConfigError, match="DEFAULT_EMAIL_DOMAIN"):
+        Settings.from_env(env)

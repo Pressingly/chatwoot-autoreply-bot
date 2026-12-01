@@ -10,6 +10,19 @@ tag and date and start a new **Unreleased** section. Put anything an operator ha
 
 ## Unreleased
 
+### Added
+
+- `/connect` takes an optional "About this business" description per inbox (at most 2000 characters), sealed
+  beside the inbox's key with the same encryption and inbox binding. Admins can edit or remove it without
+  re-pasting the key, removing the key removes it, and existing key records keep working without one. The
+  reply path uses it ahead of `SYSTEM_PROMPT_ACCOUNT_<id>` and `SYSTEM_PROMPT`, as fenced business context.
+  Changes are audited by length, never text.
+  ([FOSS-865](https://pm.moneta.askii.ai/moneta/browse/FOSS-865/))
+- Chatwoot administrators can use `/connect` for their own accounts: with `CHATWOOT_ADMIN_API_TOKEN` (a service
+  user who is administrator in each account) the signed-in email is matched against the account's
+  administrators, scoped per account, cached for 60 s and refused when Chatwoot cannot confirm the role.
+  ([FOSS-865](https://pm.moneta.askii.ai/moneta/browse/FOSS-865/))
+
 ### Changed
 
 - `/connect` now looks like Chatwoot instead of unstyled browser HTML: one inline stylesheet allowed by a
@@ -46,6 +59,16 @@ tag and date and start a new **Unreleased** section. Put anything an operator ha
 
 ### Behaviour changes
 
+- New `CHATWOOT_ADMIN_API_TOKEN` turns on `/connect` for each account's Chatwoot administrators and is now the
+  main way in; `CONNECT_ADMIN_MPASS_IDS` stays as a break-glass list that manages every account. Either one turns
+  the page on and needs `KEY_ENCRYPTION_KEY`, `KEYSTORE_VALKEY_URL`, `PUBLIC_BASE_URL` and `CONNECT_EDGE_SECRET`.
+  The service user must be administrator in each account, and each account needs the `api_and_webhooks`
+  feature. Audit lines now carry `via=role|allowlist` and `account=`.
+  ([FOSS-865](https://pm.moneta.askii.ai/moneta/browse/FOSS-865/))
+- The built-in scope guard (business support only) is now appended after every prompt, including
+  `SYSTEM_PROMPT` and `SYSTEM_PROMPT_ACCOUNT_<id>`, followed by the handoff rule. Custom env prompts no longer
+  need to restate the scope; the built-in default base is now only the style line.
+  ([FOSS-865](https://pm.moneta.askii.ai/moneta/browse/FOSS-865/))
 - `LLM_API_KEY` and `LLM_MODEL` are now optional and act as the fallback for inboxes without a pasted key. The
   bot still refuses to start with neither an env LLM nor a keystore, or with `LLM_API_KEY` but no `LLM_MODEL`; a
   lone `LLM_MODEL` is ignored. Turning on `CONNECT_ADMIN_MPASS_IDS` needs

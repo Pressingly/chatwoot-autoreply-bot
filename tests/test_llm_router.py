@@ -6,7 +6,7 @@ import pytest
 from fakeredis import FakeAsyncRedis
 
 from chatwoot_autoreply_bot.config import DEFAULT_LLM_BASE_URL_ALLOWLIST
-from chatwoot_autoreply_bot.keystore import KEYS_HASH, InboxKeyStore, KeyCipher
+from chatwoot_autoreply_bot.keystore import KEYS_HASH, InboxKeyStore, KeyCipher, StoredInbox
 from chatwoot_autoreply_bot.llm import LlmClient, LlmCredentials
 from chatwoot_autoreply_bot.llm_router import FALLBACK_REJECTED_NOTE, KEYSTORE_ERROR_NOTE, LlmRouter, LlmUnavailable
 from tests.helpers import FERNET_KEY
@@ -116,7 +116,7 @@ async def test_unreadable_key_is_unavailable_not_the_fallback(keystore: InboxKey
 
 async def test_keystore_outage_is_unavailable_not_the_fallback(valkey: FakeAsyncRedis) -> None:
     class DownKeystore(InboxKeyStore):
-        async def credentials(self, inbox_id: int):
+        async def stored(self, inbox_id: int):
             raise ConnectionError("down")
 
     with pytest.raises(LlmUnavailable) as raised:
@@ -261,8 +261,8 @@ class GatedKeystore(InboxKeyStore):
         self.release = asyncio.Event()
         self.gate_next = False
 
-    async def credentials(self, inbox_id: int) -> LlmCredentials | None:
-        value = await self._inner.credentials(inbox_id)
+    async def stored(self, inbox_id: int) -> StoredInbox | None:
+        value = await self._inner.stored(inbox_id)
         if self.gate_next:
             self.gate_next = False
             self.reading.set()

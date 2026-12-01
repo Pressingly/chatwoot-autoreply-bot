@@ -245,7 +245,10 @@ async def test_save_validates_encrypts_and_redirects(page: Page, valkey: FakeAsy
     assert page.check.checked == [LlmCredentials("https://api.openai.com/v1", "gpt-test", API_KEY)]
     assert await page.keystore.credentials(3) == page.check.checked[0]
     assert API_KEY.encode() not in (await valkey.hget(KEYS_HASH, "3") or b"")
-    assert "llm key saved mpass_id=1234 inbox=3 host=api.openai.com model=gpt-test" in caplog.text
+    assert (
+        "llm key saved mpass_id=1234 via=allowlist account=unknown inbox=3 host=api.openai.com model=gpt-test"
+        in caplog.text
+    )
     assert API_KEY not in caplog.text
 
 
@@ -335,7 +338,7 @@ async def test_rejected_key_is_422_with_the_checker_message(page: Page) -> None:
 
 
 async def test_oversized_form_is_413(page: Page) -> None:
-    response = await page.post(fields={**VALID_FORM, "model": "m" * 20_000})
+    response = await page.post(fields={**VALID_FORM, "model": "m" * 40_000})
     assert response.status_code == 413
 
 
@@ -359,7 +362,10 @@ async def test_delete_removes_the_key_and_logs_it(page: Page, caplog: pytest.Log
     response = await page.post("/connect/3/delete", fields={})
     assert response.status_code == 303
     assert await page.keystore.credentials(3) is None
-    assert "llm key deleted mpass_id=1234 inbox=3 host=api.openai.com model=gpt-test" in caplog.text
+    assert (
+        "llm key deleted mpass_id=1234 via=allowlist account=unknown inbox=3 host=api.openai.com model=gpt-test"
+        in caplog.text
+    )
 
 
 async def test_delete_of_an_unknown_inbox_is_harmless(page: Page) -> None:
@@ -471,7 +477,7 @@ async def test_capture_on_admin_matches_by_mpass_id_and_is_audited_by_it(
     response = await page.post(identity=REAL_EMAIL, token=token, extra_headers=_capture_on(ADMIN))
     assert response.status_code == 303
     assert (await page.keystore.connections())[0].set_by == ADMIN
-    assert f"mpass_id={ADMIN} inbox=3" in caplog.text
+    assert f"mpass_id={ADMIN} via=allowlist account=unknown inbox=3" in caplog.text
     assert REAL_EMAIL not in caplog.text
 
 

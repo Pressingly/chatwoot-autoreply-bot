@@ -98,6 +98,10 @@ class AdminAllowlist:
     def permits(self, identity: Identity) -> bool:
         return bool(identity.email) and not self.identity_aliases(identity).isdisjoint(self.entries)
 
+    def matches_email(self, identity: Identity) -> bool:
+        """The email header alone, as Chatwoot keys its mPass users on it; Preferred-Username plays no part."""
+        return bool(identity.email) and not self.aliases(identity.email).isdisjoint(self.entries)
+
     def actor_label(self, identity: Identity) -> str:
         """What logs and the key record show for this person: the mPass id, never an email."""
         return self.separate_mpass_id(identity) or self.mpass_id(identity.email) or EMAIL_IDENTITY_LABEL

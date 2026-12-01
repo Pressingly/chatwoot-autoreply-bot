@@ -8,7 +8,6 @@ from openai import AsyncOpenAI
 
 from chatwoot_autoreply_bot.events import TranscriptEntry
 from chatwoot_autoreply_bot.llm import (
-    HANDOFF_INSTRUCTION,
     HANDOFF_SENTINEL,
     Decision,
     LlmClient,
@@ -27,11 +26,11 @@ def llm_with(handler, max_tokens: int | None = None) -> LlmClient:
     return LlmClient(client, "test-model", max_tokens)
 
 
-def test_build_messages_appends_handoff_rule_and_transcript() -> None:
+def test_build_messages_puts_the_system_prompt_before_the_transcript() -> None:
     messages = build_messages(
         "Acme only.", [TranscriptEntry(1, "user", "Hi"), TranscriptEntry(2, "assistant", "Hello")]
     )
-    assert messages[0] == {"role": "system", "content": f"Acme only.\n\n{HANDOFF_INSTRUCTION}"}
+    assert messages[0] == {"role": "system", "content": "Acme only."}
     assert messages[1:] == [{"role": "user", "content": "Hi"}, {"role": "assistant", "content": "Hello"}]
 
 
