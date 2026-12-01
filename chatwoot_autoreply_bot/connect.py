@@ -23,7 +23,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from chatwoot_autoreply_bot.bodies import BodyTooLarge, read_limited_body
 from chatwoot_autoreply_bot.connect_form import FormError, parse_connect_form, parse_inbox_id
-from chatwoot_autoreply_bot.connect_page import PageView, render_connect_page, render_notice
+from chatwoot_autoreply_bot.connect_page import STYLE_SRC, PageView, render_connect_page, render_notice
 from chatwoot_autoreply_bot.identity import AdminAllowlist, Identity
 from chatwoot_autoreply_bot.keystore import InboxKeyStore
 from chatwoot_autoreply_bot.llm import LlmCredentials
@@ -41,7 +41,9 @@ MAX_FORM_FIELDS = 8
 SECURITY_HEADERS = {
     "Cache-Control": "no-store",
     "Pragma": "no-cache",
-    "Content-Security-Policy": "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+    "Content-Security-Policy": (
+        f"default-src 'none'; style-src {STYLE_SRC}; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+    ),
     "X-Frame-Options": "DENY",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "same-origin",

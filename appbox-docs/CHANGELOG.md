@@ -10,6 +10,14 @@ tag and date and start a new **Unreleased** section. Put anything an operator ha
 
 ## Unreleased
 
+### Changed
+
+- `/connect` now looks like Chatwoot instead of unstyled browser HTML: one inline stylesheet allowed by a
+  `style-src` SHA-256 hash in the CSP (no `'unsafe-inline'`, every other directive unchanged), cards, a
+  scrollable table, stacked form fields, error banners, dark mode and phone layout. Inboxes without a name or
+  account yet show a muted hint, and an empty inbox list shows a friendly message.
+  ([FOSS-864](https://pm.moneta.askii.ai/moneta/browse/FOSS-864/))
+
 ### Fixed
 
 - Startup again refuses a bot with no LLM source: a keystore counts only while `CONNECT_ADMIN_MPASS_IDS` turns

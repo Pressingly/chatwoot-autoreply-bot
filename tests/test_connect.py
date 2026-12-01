@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import base64
+import hashlib
 import logging
 import re
 from collections.abc import AsyncIterator
 from dataclasses import replace
+from html import escape
 
 import httpx
 import pytest
@@ -13,6 +16,7 @@ from chatwoot_autoreply_bot import app as app_module
 from chatwoot_autoreply_bot.app import Services, create_app
 from chatwoot_autoreply_bot.config import Settings
 from chatwoot_autoreply_bot.connect import CSRF_COOKIE, SECURITY_HEADERS
+from chatwoot_autoreply_bot.connect_page import ACCOUNT_PENDING, NAME_PENDING, NO_INBOXES
 from chatwoot_autoreply_bot.events import InboxRef
 from chatwoot_autoreply_bot.keystore import KEYS_HASH, InboxKeyStore, KeyCipher
 from chatwoot_autoreply_bot.llm import LlmCredentials
@@ -178,6 +182,50 @@ async def test_page_sets_a_host_prefixed_strict_csrf_cookie_and_security_headers
     for name, value in SECURITY_HEADERS.items():
         assert response.headers[name] == value
     assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
+
+
+def _served_style_source(response: httpx.Response) -> str:
+    styles = re.findall(r"<style>(.*?)</style>", response.text, flags=re.DOTALL)
+    assert len(styles) == 1
+    digest = base64.b64encode(hashlib.sha256(styles[0].encode()).digest()).decode()
+    return f"'sha256-{digest}'"
+
+
+async def test_page_stylesheet_is_allowed_only_by_its_hash(page: Page) -> None:
+    response = await page.get()
+    policy = response.headers["content-security-policy"]
+    assert f"style-src {_served_style_source(response)};" in policy
+    assert "unsafe-inline" not in policy
+    assert "default-src 'none'; " in policy
+    assert " style=" not in response.text
+    assert "<script" not in response.text
+
+
+async def test_refusal_page_stylesheet_matches_its_policy(page: Page) -> None:
+    response = await page.get(identity="5678")
+    assert response.status_code == 403
+    assert f"style-src {_served_style_source(response)};" in response.headers["content-security-policy"]
+
+
+async def test_page_without_inboxes_shows_an_empty_state(page: Page) -> None:
+    response = await page.get()
+    assert escape(NO_INBOXES) in response.text
+    assert "<table>" not in response.text
+
+
+async def test_inbox_without_a_name_or_account_shows_hints(page: Page) -> None:
+    await page.keystore.remember_inbox(InboxRef(5, None, ""))
+    response = await page.get()
+    assert f'<td class="muted">{escape(NAME_PENDING)}</td>' in response.text
+    assert f'<td class="muted">{escape(ACCOUNT_PENDING)}</td>' in response.text
+
+
+async def test_connected_inbox_never_seen_shows_hints(page: Page) -> None:
+    assert (await page.post()).status_code == 303
+    response = await page.get()
+    assert "<td>3</td>" in response.text
+    assert f'<td class="muted">{escape(NAME_PENDING)}</td>' in response.text
+    assert "Remove key" in response.text
 
 
 async def test_csrf_token_is_stable_across_page_loads(page: Page) -> None:
