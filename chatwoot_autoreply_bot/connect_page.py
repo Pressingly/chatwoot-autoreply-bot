@@ -25,10 +25,10 @@ NO_INBOXES = (
 TABLE_COLUMNS = ("Inbox", "Name", "Account", "Provider host", "Model", "Key", "Set by", "Set at", "")
 STYLESHEET = """
 :root{color-scheme:light dark;--bg:#f8fafc;--card:#fff;--text:#1f2d3d;--muted:#6b7280;--border:#e5e7eb;
---head:#f1f5f9;--primary:#1f93ff;--primary-hover:#1a7fdc;--danger:#e0353a;--danger-bg:#fdecec;
+--head:#f1f5f9;--primary:#1f93ff;--primary-hover:#1667b3;--button:#1a73c8;--danger:#e0353a;--danger-bg:#fdecec;
 --danger-border:#f5c2c3;--info-bg:#e8f4ff;--info-border:#bcdcfb;--input:#fff}
 @media (prefers-color-scheme:dark){:root{--bg:#0f1419;--card:#1a2129;--text:#e5e7eb;--muted:#9ca3af;
---border:#2d3743;--head:#212a34;--primary:#3aa0ff;--primary-hover:#5cb1ff;--danger:#f87171;--danger-bg:#3a1d1f;
+--border:#2d3743;--head:#212a34;--primary:#3aa0ff;--primary-hover:#1667b3;--button:#1a73c8;--danger:#f87171;--danger-bg:#3a1d1f;
 --danger-border:#6b2a2d;--info-bg:#132a40;--info-border:#24496d;--input:#11171d}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",
@@ -45,7 +45,7 @@ box-shadow:0 1px 3px rgba(15,23,42,.06);padding:24px;margin-bottom:20px}
 .table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:6px}
 table{width:100%;border-collapse:collapse;white-space:nowrap}
 th,td{padding:10px 12px;text-align:left;vertical-align:middle;border-bottom:1px solid var(--border)}
-th{background:var(--head);color:var(--muted);font-size:12px;font-weight:600;text-transform:uppercase;
+th{background:var(--head);color:var(--text);font-size:12px;font-weight:600;text-transform:uppercase;
 letter-spacing:.03em}
 tbody tr:last-child td{border-bottom:0}
 td form{margin:0}
@@ -58,7 +58,7 @@ border:1px solid var(--border);border-radius:6px}
 input:focus{outline:2px solid var(--primary);outline-offset:-1px;border-color:var(--primary)}
 .button{display:inline-block;padding:9px 16px;font:inherit;font-weight:500;border-radius:6px;
 border:1px solid transparent;cursor:pointer}
-.button-primary{background:var(--primary);color:#fff}
+.button-primary{background:var(--button);color:#fff}
 .button-primary:hover{background:var(--primary-hover)}
 .button-danger{background:transparent;color:var(--danger);border-color:var(--danger-border);padding:5px 12px;
 font-size:13px}
