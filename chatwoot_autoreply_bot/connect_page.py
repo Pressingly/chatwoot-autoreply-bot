@@ -9,20 +9,37 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from html import escape
 
+from chatwoot_autoreply_bot.connect_form import MAX_PROMPT_LENGTH
 from chatwoot_autoreply_bot.events import InboxRef
 from chatwoot_autoreply_bot.keystore import Connection
 
 TITLE = "Auto-reply LLM keys"
 HOST_NOT_ALLOWED = "host no longer allowed, reconnect"
-REFILLED_FIELDS = ("inbox_id", "base_url", "model")
+REFILLED_FIELDS = ("inbox_id", "base_url", "model", "prompt")
 NAME_PENDING = "Name appears after the first message"
 ACCOUNT_PENDING = "Not seen yet"
 NOT_CONNECTED = "not connected"
+PROMPT_NOT_SET = "not set"
+PROMPT_HELP = (
+    f"What the business does and what customers usually ask, at most {MAX_PROMPT_LENGTH} characters. "
+    "The bot answers from it but always stays on the business's own support."
+)
 NO_INBOXES = (
     "No inboxes seen yet. An inbox shows up here after its first message reaches the bot; "
     "you can still connect a key by inbox id below."
 )
-TABLE_COLUMNS = ("Inbox", "Name", "Account", "Provider host", "Model", "Key", "Set by", "Set at", "")
+TABLE_COLUMNS = (
+    "Inbox",
+    "Name",
+    "Account",
+    "Provider host",
+    "Model",
+    "Key",
+    "About this business",
+    "Set by",
+    "Set at",
+    "",
+)
 STYLESHEET = """
 :root{color-scheme:light dark;--bg:#f8fafc;--card:#fff;--text:#1f2d3d;--muted:#6b7280;--border:#e5e7eb;
 --head:#f1f5f9;--primary:#1f93ff;--primary-hover:#1667b3;--button:#1a73c8;--danger:#e0353a;--danger-bg:#fdecec;
@@ -53,9 +70,15 @@ td form{margin:0}
 .help{font-size:13px;margin:6px 0 0}
 .field{margin-bottom:16px}
 label{display:block;font-weight:500;margin-bottom:6px}
-input{width:100%;padding:9px 12px;font:inherit;color:var(--text);background:var(--input);
+input,textarea{width:100%;padding:9px 12px;font:inherit;color:var(--text);background:var(--input);
 border:1px solid var(--border);border-radius:6px}
-input:focus{outline:2px solid var(--primary);outline-offset:-1px;border-color:var(--primary)}
+textarea{min-height:120px;resize:vertical;white-space:pre-wrap}
+input:focus,textarea:focus{outline:2px solid var(--primary);outline-offset:-1px;border-color:var(--primary)}
+.actions{display:flex;gap:8px;align-items:center}
+a.button{text-decoration:none}
+.button-secondary{background:transparent;color:var(--primary);border-color:var(--border);padding:5px 12px;
+font-size:13px}
+.button-secondary:hover{background:var(--head)}
 .button{display:inline-block;padding:9px 16px;font:inherit;font-weight:500;border-radius:6px;
 border:1px solid transparent;cursor:pointer}
 .button-primary{background:var(--button);color:#fff}
@@ -76,6 +99,13 @@ class PageView:
     inboxes: Sequence[InboxRef] = ()
     error: str | None = None
     values: Mapping[str, str] = field(default_factory=dict)
+    editing: PromptEdit | None = None
+
+
+@dataclass(frozen=True)
+class PromptEdit:
+    inbox_id: int
+    prompt: str
 
 
 @dataclass(frozen=True)
@@ -102,6 +132,7 @@ def render_connect_page(view: PageView) -> str:
         [
             f"<h1>{TITLE}</h1>",
             _error(view.error),
+            _prompt_card(view.editing, view.csrf_token),
             _card(
                 "Inboxes",
                 _inbox_table(inbox_rows(view.inboxes, view.connections), view.csrf_token, view.allowed_hosts),
@@ -146,7 +177,7 @@ def _inbox_table(rows: Sequence[InboxRow], csrf_token: str, allowed_hosts: Colle
 
 def _inbox_row(row: InboxRow, csrf_token: str, allowed_hosts: Collection[str]) -> str:
     cells = [Cell(str(row.inbox_id)), *_inbox_cells(row.inbox), *_connection_cells(row.connection, allowed_hosts)]
-    action = _delete_form(row.inbox_id, csrf_token) if row.connection else ""
+    action = _row_actions(row.inbox_id, csrf_token) if row.connection else ""
     return f"<tr>{''.join(_td(cell) for cell in cells)}<td>{action}</td></tr>"
 
 
@@ -163,15 +194,20 @@ def _inbox_cells(inbox: InboxRef | None) -> list[Cell]:
 
 def _connection_cells(connection: Connection | None, allowed_hosts: Collection[str]) -> list[Cell]:
     if connection is None:
-        return [Cell(""), Cell(""), Cell(NOT_CONNECTED, muted=True), Cell(""), Cell("")]
+        return [Cell(""), Cell(""), Cell(NOT_CONNECTED, muted=True), Cell(""), Cell(""), Cell("")]
     key = f"ending {connection.key_hint}" if connection.key_hint else "set"
     return [
         Cell(_host_cell(connection.host, allowed_hosts)),
         Cell(connection.model),
         Cell(key),
+        _prompt_cell(connection.prompt_length),
         Cell(connection.set_by),
         Cell(_timestamp(connection.set_at)),
     ]
+
+
+def _prompt_cell(prompt_length: int) -> Cell:
+    return Cell(f"set, {prompt_length} characters") if prompt_length else Cell(PROMPT_NOT_SET, muted=True)
 
 
 def _host_cell(host: str, allowed_hosts: Collection[str]) -> str:
@@ -180,6 +216,38 @@ def _host_cell(host: str, allowed_hosts: Collection[str]) -> str:
 
 def _timestamp(epoch: float) -> str:
     return datetime.fromtimestamp(epoch, UTC).strftime("%Y-%m-%d %H:%M UTC") if epoch else ""
+
+
+def _row_actions(inbox_id: int, csrf_token: str) -> str:
+    edit = f'<a class="button button-secondary" href="/connect?prompt_inbox={inbox_id}#about">Edit description</a>'
+    return f'<div class="actions">{edit}{_delete_form(inbox_id, csrf_token)}</div>'
+
+
+def _prompt_card(editing: PromptEdit | None, csrf_token: str) -> str:
+    if editing is None:
+        return ""
+    form = "\n".join(
+        [
+            f'<form method="post" action="/connect/{editing.inbox_id}/prompt">',
+            _csrf_input(csrf_token),
+            _textarea(
+                "edit-prompt", "About this business", f"{PROMPT_HELP} Leave it empty to remove it.", editing.prompt
+            ),
+            '<button type="submit" class="button button-primary">Save description</button>',
+            "</form>",
+        ]
+    )
+    return (
+        f'<section class="card" id="about">\n<h2>About this business, inbox {editing.inbox_id}</h2>\n{form}\n</section>'
+    )
+
+
+def _textarea(element_id: str, label: str, help_text: str, value: str) -> str:
+    return (
+        f'<div class="field"><label for="{element_id}">{label}</label>'
+        f'<textarea id="{element_id}" name="prompt" maxlength="{MAX_PROMPT_LENGTH}">{escape(value)}</textarea>'
+        f'<p class="help">{escape(help_text)}</p></div>'
+    )
 
 
 def _delete_form(inbox_id: int, csrf_token: str) -> str:
@@ -228,6 +296,12 @@ def _connect_form(view: PageView) -> str:
                 "api_key",
                 'type="password" autocomplete="off" required maxlength="500"',
                 "The key is checked with one small request before it is saved, and is never shown again.",
+            ),
+            _textarea(
+                "field-prompt",
+                "About this business (optional)",
+                f"{PROMPT_HELP} Leave it empty to keep the inbox's current description.",
+                view.values.get("prompt", ""),
             ),
             '<button type="submit" class="button button-primary">Check and save</button>',
             "</form>",

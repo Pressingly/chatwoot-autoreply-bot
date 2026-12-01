@@ -13,7 +13,7 @@ from collections.abc import AsyncIterator, Callable, Collection
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
-from chatwoot_autoreply_bot.keystore import InboxKeyStore, KeyUnreadable
+from chatwoot_autoreply_bot.keystore import InboxKeyStore, KeyUnreadable, StoredInbox
 from chatwoot_autoreply_bot.llm import LlmClient, LlmCredentials
 
 log = logging.getLogger(__name__)
@@ -37,6 +37,7 @@ class LlmUnavailable(Exception):
 class LlmSource:
     client: LlmClient
     rejection_note: str
+    inbox_prompt: str | None = None
 
 
 @dataclass
@@ -75,11 +76,12 @@ class LlmRouter:
             yield self._fallback_source()
             return
         seen_generation = self._generation(inbox_id)
-        credentials = await self._stored_credentials(inbox_id)
-        if credentials is None:
+        stored = await self._stored(inbox_id)
+        if stored is None:
             await self._forget(inbox_id, seen_generation)
             yield self._fallback_source()
             return
+        credentials = stored.credentials
         if credentials.host not in self._allowed_hosts:
             await self._forget(inbox_id, seen_generation)
             log.warning("stored llm key host not allowed inbox=%s host=%s", inbox_id, credentials.host)
@@ -87,7 +89,7 @@ class LlmRouter:
         lease, replaced = self._acquire(inbox_id, credentials, seen_generation)
         try:
             await self._retire(replaced)
-            yield LlmSource(lease.client, self._pasted_rejection_note())
+            yield LlmSource(lease.client, self._pasted_rejection_note(), stored.prompt)
         finally:
             lease.holders -= 1
             if lease.idle_and_retired:
@@ -100,11 +102,11 @@ class LlmRouter:
         if self._fallback is not None:
             await _close_quietly(self._fallback)
 
-    async def _stored_credentials(self, inbox_id: int | None) -> LlmCredentials | None:
-        if self._keystore is None or inbox_id is None:
+    async def _stored(self, inbox_id: int) -> StoredInbox | None:
+        if self._keystore is None:
             return None
         try:
-            return await self._keystore.credentials(inbox_id)
+            return await self._keystore.stored(inbox_id)
         except KeyUnreadable as error:
             log.error("stored llm key unreadable inbox=%s error=%s", inbox_id, error)
             raise LlmUnavailable("key_unreadable", self._unreadable_note()) from error

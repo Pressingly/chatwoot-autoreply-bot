@@ -4,12 +4,14 @@ import pytest
 
 from chatwoot_autoreply_bot.config import DEFAULT_LLM_BASE_URL_ALLOWLIST
 from chatwoot_autoreply_bot.connect_form import (
+    MAX_PROMPT_LENGTH,
     FormError,
     parse_api_key,
     parse_base_url,
     parse_connect_form,
     parse_inbox_id,
     parse_model,
+    parse_prompt,
 )
 from chatwoot_autoreply_bot.llm import LlmCredentials
 
@@ -88,3 +90,34 @@ def test_api_key_at_the_limit() -> None:
 def test_missing_fields_are_errors() -> None:
     with pytest.raises(FormError):
         parse_connect_form({}, HOSTS)
+
+
+def test_prompt_is_optional() -> None:
+    assert parse_prompt("   \r\n ") is None
+
+
+def test_prompt_line_endings_are_normalised_before_counting() -> None:
+    text = "a\r\n" * (MAX_PROMPT_LENGTH // 2)
+    parsed = parse_prompt(text)
+    assert parsed is not None and "\r" not in parsed and len(parsed) <= MAX_PROMPT_LENGTH
+
+
+def test_prompt_at_the_limit_is_accepted_and_one_over_is_refused() -> None:
+    assert parse_prompt("x" * MAX_PROMPT_LENGTH) == "x" * MAX_PROMPT_LENGTH
+    with pytest.raises(FormError, match=f"at most {MAX_PROMPT_LENGTH} characters"):
+        parse_prompt("x" * (MAX_PROMPT_LENGTH + 1))
+
+
+def test_prompt_counts_characters_not_bytes() -> None:
+    assert parse_prompt("ب" * MAX_PROMPT_LENGTH) is not None
+
+
+def test_prompt_keeps_tabs_and_newlines_but_refuses_control_characters() -> None:
+    assert parse_prompt("Hours:\n\tMon 9-5") == "Hours:\n\tMon 9-5"
+    with pytest.raises(FormError, match="cannot be used"):
+        parse_prompt("bell\x07")
+
+
+def test_connect_form_carries_the_prompt() -> None:
+    fields = {"inbox_id": "3", "base_url": "https://api.openai.com/v1", "model": "m", "api_key": "k", "prompt": " Hi "}
+    assert parse_connect_form(fields, {"api.openai.com"}).prompt == "Hi"

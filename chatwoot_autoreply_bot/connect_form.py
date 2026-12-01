@@ -12,6 +12,9 @@ from chatwoot_autoreply_bot.llm import LlmCredentials
 MAX_MODEL_LENGTH = 200
 MAX_KEY_LENGTH = 500
 MAX_BASE_URL_LENGTH = 500
+MAX_PROMPT_LENGTH = 2000
+PROMPT_WHITESPACE = frozenset("\n\t")
+PROMPT_FIELD = "prompt"
 HTTPS_PORT = 443
 
 
@@ -23,6 +26,7 @@ class FormError(ValueError):
 class ConnectRequest:
     inbox_id: int
     credentials: LlmCredentials
+    prompt: str | None = None
 
 
 def parse_inbox_id(raw: str) -> int:
@@ -65,6 +69,18 @@ def parse_api_key(raw: str) -> str:
     return api_key
 
 
+def parse_prompt(raw: str) -> str | None:
+    """The business description: optional, line endings normalised before the length is counted."""
+    text = raw.replace("\r\n", "\n").replace("\r", "\n").strip()
+    if not text:
+        return None
+    if len(text) > MAX_PROMPT_LENGTH:
+        raise FormError(f"About this business must be at most {MAX_PROMPT_LENGTH} characters (it has {len(text)}).")
+    if not all(char.isprintable() or char in PROMPT_WHITESPACE for char in text):
+        raise FormError("About this business contains characters that cannot be used.")
+    return text
+
+
 def parse_connect_form(fields: Mapping[str, str], allowed_hosts: Collection[str]) -> ConnectRequest:
     inbox_id = parse_inbox_id(fields.get("inbox_id", ""))
     credentials = LlmCredentials(
@@ -72,4 +88,4 @@ def parse_connect_form(fields: Mapping[str, str], allowed_hosts: Collection[str]
         model=parse_model(fields.get("model", "")),
         api_key=parse_api_key(fields.get("api_key", "")),
     )
-    return ConnectRequest(inbox_id, credentials)
+    return ConnectRequest(inbox_id, credentials, parse_prompt(fields.get(PROMPT_FIELD, "")))

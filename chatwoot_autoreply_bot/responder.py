@@ -13,6 +13,7 @@ from chatwoot_autoreply_bot.config import OPEN_ATTEMPTS, OPEN_RETRY_SECONDS
 from chatwoot_autoreply_bot.events import ConversationKey, TranscriptEntry
 from chatwoot_autoreply_bot.llm import LlmClient, LlmError, LlmRejected, build_messages, decide
 from chatwoot_autoreply_bot.llm_router import LlmRouter, LlmUnavailable
+from chatwoot_autoreply_bot.prompts import system_prompt
 from chatwoot_autoreply_bot.store import ValkeyStore
 
 log = logging.getLogger(__name__)
@@ -76,9 +77,9 @@ class Responder:
         through = unanswered[-1].message_id
         if asks_for_human(unanswered, self._handoff_phrases):
             return await self.hand_off(key, reason="customer_request", answered_through=through)
-        messages = build_messages(self._prompt_for(key.account_id), llm_context(transcript, unanswered))
+        context = llm_context(transcript, unanswered)
         try:
-            completion = await self._ask_llm(key, conversation.inbox_id, messages)
+            completion = await self._ask_llm(key, conversation.inbox_id, context)
         except LlmUnavailable as problem:
             log.warning(
                 "no usable llm account=%s conversation=%s inbox=%s reason=%s",
@@ -101,8 +102,10 @@ class Responder:
         await self._record_reply(key, message_id, decision.text)
         return Outcome.REPLIED
 
-    async def _ask_llm(self, key: ConversationKey, inbox_id: int | None, messages: list[dict[str, str]]) -> str:
+    async def _ask_llm(self, key: ConversationKey, inbox_id: int | None, context: list[TranscriptEntry]) -> str:
         async with self._llms.lease(inbox_id) as source:
+            prompt = system_prompt(self._prompt_for(key.account_id), source.inbox_prompt)
+            messages = build_messages(prompt, context)
             try:
                 return await self._complete(key, source.client, messages)
             except LlmRejected as error:
