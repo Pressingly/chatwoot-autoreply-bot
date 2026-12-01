@@ -195,6 +195,8 @@ def _check_connect_requirements(settings: Settings) -> None:
     missing = [name for name, value in required.items() if not value]
     if missing:
         raise ConfigError(f"/connect ({CONNECT_SWITCHES}) needs: {', '.join(missing)}")
+    if settings.role_access_enabled and not settings.default_email_domain:
+        raise ConfigError("CHATWOOT_ADMIN_API_TOKEN needs DEFAULT_EMAIL_DOMAIN to match Chatwoot's mPass users")
     if len(str(settings.connect_edge_secret)) < MIN_EDGE_SECRET_LENGTH:
         raise ConfigError(f"CONNECT_EDGE_SECRET must be at least {MIN_EDGE_SECRET_LENGTH} characters")
 

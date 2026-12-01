@@ -217,3 +217,9 @@ def test_neither_switch_and_no_env_llm_names_both_switches() -> None:
 def test_blank_admin_token_is_off() -> None:
     settings = Settings.from_env({**REQUIRED_ENV, "CHATWOOT_ADMIN_API_TOKEN": "  "})
     assert not settings.connect_enabled and settings.chatwoot_admin_api_token is None
+
+
+def test_role_access_without_the_email_domain_refuses_to_start() -> None:
+    env = {**REQUIRED_ENV, **CONNECT_ENV, "CHATWOOT_ADMIN_API_TOKEN": "t" * 24, "DEFAULT_EMAIL_DOMAIN": ""}
+    with pytest.raises(ConfigError, match="DEFAULT_EMAIL_DOMAIN"):
+        Settings.from_env(env)

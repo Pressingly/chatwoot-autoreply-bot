@@ -297,3 +297,8 @@ def test_grant_coverage() -> None:
     scoped = Grant("role", frozenset({1, 2}))
     assert everything.covers(None) and everything.covers(9)
     assert scoped.covers(1) and not scoped.covers(3) and not scoped.covers(None)
+
+
+async def test_a_service_user_without_any_administered_account_is_unverified() -> None:
+    with pytest.raises(RoleLookupFailed, match="no active account"):
+        await directory(FakeAdminApi({})).administered_accounts(Identity.from_headers("1234", None))

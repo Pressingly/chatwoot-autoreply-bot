@@ -204,6 +204,8 @@ class RoleDirectory:
     async def administered_accounts(self, identity: Identity) -> frozenset[int]:
         """The accounts where this person is administrator; raises only when nothing could be verified."""
         account_ids = await self._cache.remember(PROFILE_CACHE_KEY, self._api.administered_account_ids)
+        if not account_ids:
+            raise RoleLookupFailed("the service user administers no active account")
         verdicts = await asyncio.gather(*(self._verdict(account_id, identity) for account_id in sorted(account_ids)))
         granted = frozenset(verdict.account_id for verdict in verdicts if verdict.administrator)
         if not granted and any(verdict.failed for verdict in verdicts):
