@@ -10,6 +10,8 @@ tag and date and start a new **Unreleased** section. Put anything an operator ha
 
 ## Unreleased
 
+## v26.12.0 (2026-12-04)
+
 ### Added
 
 - `/connect` takes an optional "About this business" description per inbox (at most 2000 characters), sealed
