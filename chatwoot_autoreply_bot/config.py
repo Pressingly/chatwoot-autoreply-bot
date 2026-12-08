@@ -30,6 +30,7 @@ OPEN_BACKOFF_SECONDS = OPEN_RETRY_SECONDS * sum(range(1, OPEN_ATTEMPTS))
 LLM_RETRY_SLACK_SECONDS = 10
 MIN_EDGE_SECRET_LENGTH = 32
 TRUE_WORDS = frozenset({"true", "1", "yes"})
+FALSE_WORDS = frozenset({"false", "0", "no"})
 VALKEY_OPS_PER_TURN = 13
 VALKEY_OP_WORST_SECONDS = 4
 LOCK_MARGIN_SECONDS = 15
@@ -89,6 +90,8 @@ class Settings:
     connect_edge_secret: str | None = field(default=None, repr=False)
     connect_trust_preferred_username: bool = False
     chatwoot_admin_api_token: str | None = field(default=None, repr=False)
+    connect_edge_secret_required: bool = True
+    connect_real_emails_only: bool = False
 
     def prompt_for(self, account_id: int) -> str:
         return self.account_prompts.get(account_id, self.system_prompt)
@@ -166,6 +169,8 @@ class Settings:
             connect_edge_secret=_optional(env, "CONNECT_EDGE_SECRET"),
             connect_trust_preferred_username=_flag(env, "CONNECT_TRUST_PREFERRED_USERNAME"),
             chatwoot_admin_api_token=_optional(env, "CHATWOOT_ADMIN_API_TOKEN"),
+            connect_edge_secret_required=not _flag_off(env, "CONNECT_EDGE_SECRET_REQUIRED"),
+            connect_real_emails_only=_flag(env, "CONNECT_REAL_EMAILS_ONLY"),
         )
         _check_llm_sources(settings)
         return settings
@@ -190,15 +195,29 @@ def _check_connect_requirements(settings: Settings) -> None:
         "KEY_ENCRYPTION_KEY": settings.key_encryption_key,
         "KEYSTORE_VALKEY_URL": settings.keystore_valkey_url,
         "PUBLIC_BASE_URL": settings.public_base_url,
-        "CONNECT_EDGE_SECRET": settings.connect_edge_secret,
     }
+    if settings.connect_edge_secret_required:
+        required["CONNECT_EDGE_SECRET"] = settings.connect_edge_secret
     missing = [name for name, value in required.items() if not value]
     if missing:
         raise ConfigError(f"/connect ({CONNECT_SWITCHES}) needs: {', '.join(missing)}")
-    if settings.role_access_enabled and not settings.default_email_domain:
-        raise ConfigError("CHATWOOT_ADMIN_API_TOKEN needs DEFAULT_EMAIL_DOMAIN to match Chatwoot's mPass users")
-    if len(str(settings.connect_edge_secret)) < MIN_EDGE_SECRET_LENGTH:
+    _check_email_domain(settings)
+    if settings.connect_edge_secret is not None and len(settings.connect_edge_secret) < MIN_EDGE_SECRET_LENGTH:
         raise ConfigError(f"CONNECT_EDGE_SECRET must be at least {MIN_EDGE_SECRET_LENGTH} characters")
+
+
+def _check_email_domain(settings: Settings) -> None:
+    """CONNECT_REAL_EMAILS_ONLY is for a Chatwoot that keys its mPass users on real emails only (its own
+    DEFAULT_EMAIL_DOMAIN unset): a bare mPass id then matches no administrator, as Chatwoot refuses it too."""
+    if settings.connect_real_emails_only:
+        if settings.default_email_domain:
+            raise ConfigError("CONNECT_REAL_EMAILS_ONLY and DEFAULT_EMAIL_DOMAIN cannot both be set")
+        return
+    if settings.role_access_enabled and not settings.default_email_domain:
+        raise ConfigError(
+            "CHATWOOT_ADMIN_API_TOKEN needs DEFAULT_EMAIL_DOMAIN to match Chatwoot's mPass users, "
+            "or CONNECT_REAL_EMAILS_ONLY=true where Chatwoot has none"
+        )
 
 
 def _check_fernet_key(key: str) -> None:
@@ -247,6 +266,11 @@ def _optional(env: Mapping[str, str], name: str, *, lower: bool = False) -> str 
 def _flag(env: Mapping[str, str], name: str) -> bool:
     """Anything but an explicit true word is off, as mpass-auth-proxy reads the email-capture flag."""
     return env.get(name, "").strip().lower() in TRUE_WORDS
+
+
+def _flag_off(env: Mapping[str, str], name: str) -> bool:
+    """For a switch that is on by default: only an explicit false word turns it off, so a typo stays safe."""
+    return env.get(name, "").strip().lower() in FALSE_WORDS
 
 
 def _list(env: Mapping[str, str], name: str, default: tuple[str, ...]) -> tuple[str, ...]:

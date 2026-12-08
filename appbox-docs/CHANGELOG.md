@@ -10,6 +10,14 @@ tag and date and start a new **Unreleased** section. Put anything an operator ha
 
 ## Unreleased
 
+### Added
+
+- `CONNECT_EDGE_SECRET_REQUIRED=false` waives the `/connect` edge secret where a NetworkPolicy already admits only
+  the edge proxy (Fleet's customer clusters, which cannot inject a per-app header). `CONNECT_REAL_EMAILS_ONLY=true`
+  lets the Chatwoot administrator check run without `DEFAULT_EMAIL_DOMAIN`, for a Chatwoot that keys its mPass users
+  on real emails only; a bare mPass id then matches no administrator. Both are off by default, so the bundle and
+  GKE are unchanged. ([FOSS-890](https://pm.moneta.askii.ai/moneta/browse/FOSS-890/))
+
 ## v26.12.0 (2026-12-04)
 
 ### Added

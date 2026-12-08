@@ -188,3 +188,34 @@ async def test_admin_api_is_closed_on_shutdown(
     async for _ in role_page(ROLE_SETTINGS, store, keystore, fake_api):
         assert not fake_api.closed
     assert fake_api.closed
+
+
+REAL_EMAIL_ADMIN = "owner@corp.example"
+TOPOLOGY_SETTINGS = replace(
+    ROLE_SETTINGS,
+    default_email_domain=None,
+    connect_real_emails_only=True,
+    connect_edge_secret=None,
+    connect_edge_secret_required=False,
+)
+
+
+@pytest.fixture
+async def topology_page(store: ValkeyStore, keystore: InboxKeyStore) -> AsyncIterator[Page]:
+    api = FakeAdminApi({1: frozenset({REAL_EMAIL_ADMIN})})
+    async for value in role_page(TOPOLOGY_SETTINGS, store, keystore, api):
+        yield value
+
+
+async def test_without_an_edge_secret_a_real_email_administrator_needs_no_edge_header(topology_page: Page) -> None:
+    response = await topology_page.client.get("/connect", headers={"X-Auth-Request-Email": REAL_EMAIL_ADMIN})
+    assert response.status_code == 200
+
+
+async def test_without_an_email_domain_a_bare_mpass_id_matches_no_administrator(topology_page: Page) -> None:
+    response = await topology_page.client.get("/connect", headers={"X-Auth-Request-Email": "4321"})
+    assert response.status_code == 403
+
+
+async def test_without_an_edge_secret_a_missing_identity_is_still_401(topology_page: Page) -> None:
+    assert (await topology_page.client.get("/connect")).status_code == 401

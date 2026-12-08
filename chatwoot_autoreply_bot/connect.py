@@ -87,7 +87,7 @@ class Refused(Exception):
 @dataclass(frozen=True)
 class ConnectDeps:
     allowlist: AdminAllowlist
-    edge_secret: str = field(repr=False)
+    edge_secret: str | None = field(repr=False)
     trust_preferred_username: bool
     public_origin: str
     allowed_hosts: Collection[str]
@@ -266,7 +266,7 @@ def _account_label(account_id: int | None) -> str:
 
 async def _require_admin(request: Request, deps: ConnectDeps) -> Admin:
     """The admin's actor label (mPass id, never an email) and what they may manage, once every check passes."""
-    if not _came_through_edge(request, deps.edge_secret):
+    if deps.edge_secret is not None and not _came_through_edge(request, deps.edge_secret):
         log.warning("connect denied reason=edge_secret")
         raise Refused(401, SIGN_IN)
     preferred_username = request.headers.get(MPASS_ID_HEADER) if deps.trust_preferred_username else None
