@@ -65,7 +65,8 @@ when it has no LLM source at all: neither `LLM_API_KEY` + `LLM_MODEL` nor the `/
 `CHATWOOT_ADMIN_API_TOKEN` or `CONNECT_ADMIN_MPASS_IDS` turns on. A lone `LLM_MODEL` is not a fallback, and a
 keystore is not a source on its own: it needs both `KEY_ENCRYPTION_KEY` and `KEYSTORE_VALKEY_URL`, and with the
 page off it serves already pasted keys only beside an env fallback. With the page on, it refuses to start
-without `KEY_ENCRYPTION_KEY`, `KEYSTORE_VALKEY_URL`, `PUBLIC_BASE_URL` and `CONNECT_EDGE_SECRET`.
+without `KEY_ENCRYPTION_KEY`, `KEYSTORE_VALKEY_URL`, `PUBLIC_BASE_URL` and `CONNECT_EDGE_SECRET` (unless
+`CONNECT_EDGE_SECRET_REQUIRED=false`).
 
 | Variable | Required | Default | Purpose |
 |---|---|---|---|
@@ -82,6 +83,8 @@ without `KEY_ENCRYPTION_KEY`, `KEYSTORE_VALKEY_URL`, `PUBLIC_BASE_URL` and `CONN
 | `PUBLIC_BASE_URL` | with the page | | The bot's public https origin; used for the CSRF `Origin` check and in handoff notes |
 | `CONNECT_TRUST_PREFERRED_USERNAME` | no | `false` | `true` only on hosts with email capture on, where mpass-auth-proxy stamps `preferred_username` with the mPass id; any value but `true`, `1` or `yes` is off |
 | `CONNECT_EDGE_SECRET` | with the page | | At least 32 characters; Traefik's mPass router sends it as `X-Mpass-Edge-Secret`, so containers that reach the bot directly cannot forge identity headers |
+| `CONNECT_EDGE_SECRET_REQUIRED` | no | `true` | `false` (or `0`, `no`) waives `CONNECT_EDGE_SECRET` where the network already lets only the edge reach the bot, e.g. Fleet's customer clusters (FOSS-650 NetworkPolicy). Any other value keeps it required; a secret that is set is still checked |
+| `CONNECT_REAL_EMAILS_ONLY` | no | `false` | `true` lets `CHATWOOT_ADMIN_API_TOKEN` work without `DEFAULT_EMAIL_DOMAIN`, for a Chatwoot that has none either: administrators match by their real email, and a bare mPass id matches nobody. Refused beside a `DEFAULT_EMAIL_DOMAIN` |
 | `LLM_BASE_URL_ALLOWLIST` | no | `api.openai.com,api.askii.ai,api.sandbox.askii.ai,api.anthropic.com` | Hosts a pasted base URL may use (https only) |
 | `DEFAULT_EMAIL_DOMAIN` | no | | Synthetic email domain, so `<id>@<domain>` and a bare `<id>` match the same allowlist entry or Chatwoot user; must equal Chatwoot's |
 | `CHATWOOT_INTERNAL_URL` | no | `http://chatwoot:3000` | Where the bot calls the Chatwoot API, with the bot token and the admin token |
@@ -175,7 +178,9 @@ note pointing at the page.
   empty description removes it. An inbox needs a pasted key before it can have a description, and removing the
   key removes the description. A description that cannot be decrypted is skipped (the operator prompt applies).
 - **Edge secret.** Every `/connect` request must carry `X-Mpass-Edge-Secret` equal to `CONNECT_EDGE_SECRET`
-  (constant-time compare); without it the identity header is ignored and the request gets a 401.
+  (constant-time compare); without it the identity header is ignored and the request gets a 401. With
+  `CONNECT_EDGE_SECRET_REQUIRED=false` and no secret set, the check is skipped: only use that where a NetworkPolicy
+  admits nothing but the edge proxy to the bot.
 - **CSRF.** Every POST needs the `__Host-cwbot_csrf` cookie token in the form and an `Origin` (or `Referer`)
   equal to `PUBLIC_BASE_URL`. Pages are sent `no-store` with `frame-ancestors 'none'`.
 - **Audit.** Saves and deletes log the mPass id, how access was granted (`via=role` or `via=allowlist`), the

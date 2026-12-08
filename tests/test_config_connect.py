@@ -223,3 +223,44 @@ def test_role_access_without_the_email_domain_refuses_to_start() -> None:
     env = {**REQUIRED_ENV, **CONNECT_ENV, "CHATWOOT_ADMIN_API_TOKEN": "t" * 24, "DEFAULT_EMAIL_DOMAIN": ""}
     with pytest.raises(ConfigError, match="DEFAULT_EMAIL_DOMAIN"):
         Settings.from_env(env)
+
+
+def test_edge_secret_requirement_can_be_turned_off_explicitly() -> None:
+    env = {**BASE_ENV, **CONNECT_ENV, "CONNECT_EDGE_SECRET_REQUIRED": " False "}
+    del env["CONNECT_EDGE_SECRET"]
+    settings = Settings.from_env(env)
+    assert not settings.connect_edge_secret_required
+    assert settings.connect_edge_secret is None
+
+
+@pytest.mark.parametrize("value", ["", "true", "off", "disabled", "nope"])
+def test_anything_but_an_explicit_false_keeps_the_edge_secret_required(value: str) -> None:
+    env = {**BASE_ENV, **CONNECT_ENV, "CONNECT_EDGE_SECRET_REQUIRED": value}
+    del env["CONNECT_EDGE_SECRET"]
+    with pytest.raises(ConfigError, match="CONNECT_EDGE_SECRET"):
+        Settings.from_env(env)
+
+
+def test_a_set_edge_secret_is_still_checked_when_not_required() -> None:
+    env = {**BASE_ENV, **CONNECT_ENV, "CONNECT_EDGE_SECRET_REQUIRED": "false", "CONNECT_EDGE_SECRET": "e" * 31}
+    with pytest.raises(ConfigError, match="at least 32"):
+        Settings.from_env(env)
+
+
+def test_role_access_with_real_emails_only_needs_no_email_domain() -> None:
+    env = {
+        **BASE_ENV,
+        **CONNECT_ENV,
+        "CHATWOOT_ADMIN_API_TOKEN": "t" * 24,
+        "DEFAULT_EMAIL_DOMAIN": "",
+        "CONNECT_REAL_EMAILS_ONLY": "true",
+    }
+    settings = Settings.from_env(env)
+    assert settings.role_access_enabled and settings.connect_real_emails_only
+    assert settings.default_email_domain is None
+
+
+def test_real_emails_only_and_an_email_domain_contradict() -> None:
+    env = {**BASE_ENV, **CONNECT_ENV, "CHATWOOT_ADMIN_API_TOKEN": "t" * 24, "CONNECT_REAL_EMAILS_ONLY": "true"}
+    with pytest.raises(ConfigError, match="cannot both be set"):
+        Settings.from_env(env)
